@@ -30,15 +30,15 @@ src/
   pages/          one file per page
   test/           UI and unit tests
 src-tauri/
-  src/            lib.rs (startup), commands.rs (IPC)
+  src/            lib.rs (startup), commands.rs and ai_commands.rs (IPC)
   capabilities/   what the webview may do
   core/
     migrations/   numbered SQL files
-    src/          db, settings, audit, validate, crm/
+    src/          db, settings, audit, validate, crm/, ai/
     tests/        integration tests against real SQLite files
 ```
 
-Planned modules in `core/src`: `ai/` (phase 3), `agents/` (4), `research/` (5), `workflows/` (6), `email/` (7),
+Planned modules in `core/src`: `agents/` (phase 4), `research/` (5), `workflows/` (6), `email/` (7),
 `analytics/` (8).
 
 ## Decisions
@@ -56,28 +56,36 @@ Planned modules in `core/src`: `ai/` (phase 3), `agents/` (4), `research/` (5), 
 | Money is integer minor units plus a currency | Exact. Different currencies are never summed. |
 | In-memory router | A desktop window has no address bar to restore. |
 
-## AI provider layer (Planned, phase 3)
+## AI provider layer
 
-Business code depends on one trait. Each provider is an adapter that translates to and from these types.
+`core/src/ai/`. Business code calls `client::chat(model_id, purpose, request, cancel, on_event)` and sees only the types in
+`types.rs`. It never sees a wire format.
 
-```rust
-trait LlmProvider {
-    async fn chat(&self, request: ChatRequest, cancel: CancellationToken) -> Result<EventStream, AiError>;
-    async fn models(&self) -> Result<Vec<ModelInfo>, AiError>;
-}
-struct ChatRequest { model, system, messages, tools, output_schema: Option<Schema>, max_tokens, temperature }
-enum ChatEvent { Text(String), ToolCall { id, name, arguments }, Usage { input, output }, Done(StopReason) }
-struct Capabilities { tools: bool, structured_output: bool, streaming: bool }
-enum AiError { Auth, RateLimited { retry_after }, Timeout, Unavailable, InvalidRequest, Refused, Network }
-```
+| File | Role |
+|---|---|
+| `client.rs` | Retries, failover, cancellation, usage and health records |
+| `transport.rs` | HTTP, timeouts, server-sent events, error classification, key redaction |
+| `anthropic.rs`, `openai.rs`, `gemini.rs`, `chat_completions.rs` | Translate requests and events. They do no I/O |
+| `providers.rs` | Provider and model configuration, connection test, cost |
+| `secrets.rs` | The operating system's credential store |
 
-- Adapters: OpenAI, Anthropic, Gemini, and one OpenAI-compatible adapter for DeepSeek, OpenRouter, Ollama and custom
-  endpoints.
-- Capabilities are stored per model. Missing structured output falls back to a schema in the prompt plus validation;
-  missing streaming falls back to one final event. A model without tool calling cannot be assigned to an agent that needs tools.
-- Only `RateLimited`, `Timeout`, `Unavailable` and `Network` are retried, with backoff.
-- Failover happens only if the user configured it, and the switch is shown and logged.
-- API keys live in the operating system's credential store. The database holds a reference only.
+- **Formats.** OpenAI uses the Responses API, because its newer models only support tools there. DeepSeek, OpenRouter,
+  Ollama and custom servers share the Chat Completions adapter. Gemini uses `generateContent`, which stores nothing remotely.
+- **No SDKs.** One HTTP client serves four formats, so behaviour such as timeouts and redaction is the same everywhere.
+- **Capabilities** are stored per model and editable. Without structured output, the schema goes into the prompt. Without
+  streaming, the answer arrives as one event. Temperature is dropped where it is not accepted. A request with tools to a
+  model without them is refused before sending. Structured answers are always parsed into the caller's type.
+- **Reasoning.** A model's turn is kept in its original form (`Native`) and returned unchanged to the same model, because
+  providers reject tool conversations with missing reasoning. Another model gets the plain text and calls.
+- **Retries.** Only rate limits, timeouts, outages and network failures, at most twice. A wait over 60 seconds is reported
+  instead. Once text has been shown, a failure is final, so nothing appears twice.
+- **Failover** happens only to the one fallback the user chose for that model, after retries, and emits `Switched`.
+- **Tool calls** from a cut-off or refused turn are discarded. Arguments are untrusted and may not even be an object.
+- **Usage.** Every request sent is one `ai_usage` row, failed ones included. An unknown price is stored as unknown, not zero.
+  Tokens of a failed or stopped request are not known, so its cost is missing.
+
+To add a provider that speaks an existing format, add a `ProviderKind`. For a new format, implement `Adapter` and `Parser`
+and add a round trip to `core/tests/ai.rs`.
 
 ## Agents and tools (Planned, phase 4)
 

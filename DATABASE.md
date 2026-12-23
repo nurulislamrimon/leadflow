@@ -27,9 +27,14 @@ SQLite in WAL mode with foreign keys on. The file is `leadflow.db` in the app's 
 | `tags`, `company_tags`, `contact_tags`, `lead_tags`, `deal_tags` | Tags |
 | `custom_fields`, `custom_field_values` | User-defined fields. Triggers remove values with their record |
 | `segments` | Saved list filters |
+| `providers` | AI provider settings and last connection result. `has_key` says a key exists; the key itself is not here |
+| `models` | Models in use, with capabilities, limits, prices and an optional fallback. One is the default |
+| `ai_usage` | One row per request, with tokens and cost. Kept when a provider is deleted |
 
 Deleting a record deletes its activities, tags, custom values and attachments. Records linked to it stay, with the link
 cleared. A stage that holds deals cannot be deleted.
+
+AI prices are millionths of a US dollar per million tokens, and costs are millionths of a US dollar.
 
 ## Planned tables
 
@@ -37,7 +42,6 @@ Added by the phase that first uses them.
 
 | Phase | Tables |
 |---|---|
-| 3 | `providers`, `models`, `ai_usage` |
 | 4 | `agents`, `agent_tools`, `agent_executions`, `agent_execution_steps`, `approval_requests` |
 | 5 | `campaigns`, `campaign_leads`, `lead_research` |
 | 6 | `workflows`, `workflow_versions`, `workflow_executions`, `workflow_execution_steps`, `scheduled_jobs` |

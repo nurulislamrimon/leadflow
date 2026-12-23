@@ -72,12 +72,7 @@ export const mainNav: NavItem[] = [
 ];
 
 export const bottomNav: NavItem[] = [
-  {
-    path: "/providers",
-    label: "AI Providers",
-    icon: Sparkles,
-    planned: "Connect OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter, Ollama or a compatible endpoint with your own key.",
-  },
+  { path: "/providers", label: "AI Providers", icon: Sparkles },
   {
     path: "/integrations",
     label: "Integrations",

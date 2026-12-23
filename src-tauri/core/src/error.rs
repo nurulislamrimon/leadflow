@@ -18,6 +18,8 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error("The CSV file could not be read: {0}")]
     Csv(#[from] csv::Error),
+    #[error(transparent)]
+    Ai(#[from] crate::ai::AiError),
 }
 
 impl Error {
@@ -34,6 +36,7 @@ impl Error {
             Self::Database(_) | Self::Migration(_) => "database",
             Self::Io(_) => "io",
             Self::Csv(_) => "csv",
+            Self::Ai(error) => error.code(),
         }
     }
 }

@@ -37,9 +37,9 @@ impl From<Error> for IpcError {
     }
 }
 
-type Ipc<T> = Result<T, IpcError>;
-type App<'a> = State<'a, AppState>;
-const USER: Actor = Actor::User;
+pub type Ipc<T> = Result<T, IpcError>;
+pub type App<'a> = State<'a, AppState>;
+pub const USER: Actor = Actor::User;
 
 fn parse<T: DeserializeOwned>(input: Value) -> Ipc<T> {
     serde_json::from_value(input).map_err(|e| Error::invalid(format!("Invalid input: {e}")).into())

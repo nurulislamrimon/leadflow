@@ -11,6 +11,7 @@ import { OverviewPage } from "@/pages/overview";
 import { PlannedPage } from "@/pages/planned";
 import { RecordsPage } from "@/pages/records";
 
+const ProvidersPage = lazy(() => import("@/pages/providers").then((m) => ({ default: m.ProvidersPage })));
 const SettingsPage = lazy(() => import("@/pages/settings").then((m) => ({ default: m.SettingsPage })));
 
 export const routes: RouteObject[] = [
@@ -26,6 +27,14 @@ export const routes: RouteObject[] = [
         path,
         element: <RecordsPage key={entity} entity={entity} />,
       })),
+      {
+        path: "/providers",
+        element: (
+          <Suspense>
+            <ProvidersPage />
+          </Suspense>
+        ),
+      },
       {
         path: "/settings",
         element: (

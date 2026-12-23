@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type Entity = "company" | "contact" | "lead" | "deal";
 
@@ -186,6 +186,85 @@ export type BulkChange =
   | { type: "status" | "priority" | "stage" | "add_tag"; value: string }
   | { type: "delete" };
 
+export type ProviderKind = "openai" | "anthropic" | "gemini" | "deepseek" | "openrouter" | "ollama" | "compatible";
+
+export interface Provider extends Named {
+  kind: ProviderKind;
+  base_url: string;
+  has_key: boolean;
+  timeout_secs: number;
+  enabled: boolean;
+  last_checked_at: string | null;
+  last_error: string | null;
+}
+
+export interface ProviderInput {
+  name: string;
+  kind: ProviderKind;
+  base_url: string | null;
+  /** Null keeps the stored key, empty text removes it. */
+  api_key: string | null;
+  timeout_secs: number;
+  enabled: boolean;
+}
+
+/** Prices are millionths of a US dollar per million tokens. Null means unknown. */
+interface ModelFacts {
+  context_window: number | null;
+  max_output_tokens: number | null;
+  input_price: number | null;
+  cached_input_price: number | null;
+  output_price: number | null;
+}
+
+/** A model on offer from a provider. Null means the provider does not say. */
+export interface RemoteModel extends ModelFacts {
+  model: string;
+  name: string;
+  supports_tools: boolean | null;
+  supports_structured: boolean | null;
+  supports_temperature: boolean | null;
+}
+
+export interface ModelInput extends ModelFacts {
+  provider_id: string;
+  model: string;
+  name: string;
+  supports_tools: boolean;
+  supports_structured: boolean;
+  supports_streaming: boolean;
+  supports_temperature: boolean;
+  fallback_model_id: string | null;
+}
+
+export interface Model extends ModelInput {
+  id: string;
+  provider_name: string;
+  is_default: boolean;
+}
+
+export type ChatEvent =
+  | { type: "text"; text: string }
+  | { type: "retrying"; reason: string; delay_secs: number }
+  | { type: "switched"; from: string; to: string; reason: string };
+
+export interface Answer {
+  model_name: string;
+  stop: "finished" | "tool_use" | "max_tokens" | "refused" | "other";
+  usage: { input_tokens: number; output_tokens: number };
+}
+
+export interface UsageSummary {
+  provider_name: string;
+  model: string;
+  requests: number;
+  failed: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_micros: number;
+  unpriced: number;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly code: string,
@@ -256,4 +335,17 @@ export const api = {
 
   overview: () => call<Overview>("overview_get"),
   search: (term: string) => call<Hit[]>("search", { term }),
+
+  providers: () => call<Provider[]>("providers_list"),
+  saveProvider: (id: string | null, input: ProviderInput) => call<string>("provider_save", { id, input }),
+  deleteProvider: (id: string) => call<null>("provider_delete", { id }),
+  testProvider: (id: string) => call<RemoteModel[]>("provider_test", { id }),
+  models: () => call<Model[]>("models_list"),
+  saveModel: (id: string | null, input: ModelInput) => call<string>("model_save", { id, input }),
+  deleteModel: (id: string) => call<null>("model_delete", { id }),
+  setDefaultModel: (id: string) => call<null>("model_set_default", { id }),
+  tryModel: (requestId: string, modelId: string, prompt: string, onEvent: (event: ChatEvent) => void) =>
+    call<Answer>("model_try", { requestId, modelId, prompt, onEvent: new Channel<ChatEvent>(onEvent) }),
+  cancelAi: (requestId: string) => call<null>("ai_cancel", { requestId }),
+  aiUsage: (days: number) => call<UsageSummary[]>("ai_usage", { days }),
 };

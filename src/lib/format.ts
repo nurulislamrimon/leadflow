@@ -18,7 +18,26 @@ export function minorToText(minor: number, currency: string): string {
 
 /** Parses typed text to minor units without floating point. Returns null if it is not an amount. */
 export function textToMinor(text: string, currency: string): number | null {
-  const digits = fractionDigits(currency);
+  return scaled(text, fractionDigits(currency));
+}
+
+/** Dollars as typed to millionths of a dollar. Returns null if it is not an amount. */
+export const textToMicros = (text: string) => scaled(text, 6);
+
+/** Millionths of a dollar as plain editable text, e.g. 2500000 -> "2.5". */
+export const microsToText = (micros: number) => String(micros / 1e6);
+
+/** AI costs are often far below a cent, so small amounts keep more digits. */
+export function usd(micros: number): string {
+  const dollars = micros / 1e6;
+  return new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: dollars > 0 && dollars < 1 ? 4 : 2,
+  }).format(dollars);
+}
+
+function scaled(text: string, digits: number): number | null {
   const match = /^(\d+)(?:\.(\d*))?$/.exec(text.replace(/[,\s]/g, ""));
   if (!match) return null;
   const fraction = match[2] ?? "";

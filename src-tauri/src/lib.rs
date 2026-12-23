@@ -1,15 +1,21 @@
 //! Desktop shell: window, plugins, startup and the IPC boundary. All behaviour
 //! lives in `leadflow-core`.
 
+mod ai_commands;
 mod commands;
 
 use std::{
+    collections::HashMap,
     fs::OpenOptions,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 
-use leadflow_core::{SqlitePool, db};
+use leadflow_core::{
+    CancellationToken, SqlitePool,
+    ai::{providers::Secrets, secrets::OsSecretStore},
+    db,
+};
 use tauri::{Manager, RunEvent};
 use tracing_subscriber::EnvFilter;
 
@@ -18,6 +24,9 @@ pub struct AppState {
     pub data_dir: PathBuf,
     /// The CSV file the user picked. Kept here so the webview never handles paths.
     pub import_file: Mutex<Option<PathBuf>>,
+    pub secrets: Secrets,
+    /// Running AI requests, so the UI can stop them by the id it chose.
+    pub running: Mutex<HashMap<String, CancellationToken>>,
 }
 
 /// Why the database could not be opened, shown by the UI instead of a silent exit.
@@ -72,7 +81,13 @@ pub fn run() {
             match tauri::async_runtime::block_on(db::open(&data_dir.join("leadflow.db"))) {
                 Ok(pool) => {
                     tracing::info!(version = env!("CARGO_PKG_VERSION"), "started");
-                    app.manage(AppState { pool, data_dir, import_file: Mutex::new(None) });
+                    app.manage(AppState {
+                        pool,
+                        data_dir,
+                        import_file: Mutex::new(None),
+                        secrets: Arc::new(OsSecretStore),
+                        running: Mutex::default(),
+                    });
                     app.manage(StartupError(None));
                 }
                 Err(error) => {
@@ -115,6 +130,17 @@ pub fn run() {
             commands::csv_export,
             commands::overview_get,
             commands::search,
+            ai_commands::providers_list,
+            ai_commands::provider_save,
+            ai_commands::provider_delete,
+            ai_commands::provider_test,
+            ai_commands::models_list,
+            ai_commands::model_save,
+            ai_commands::model_delete,
+            ai_commands::model_set_default,
+            ai_commands::model_try,
+            ai_commands::ai_cancel,
+            ai_commands::ai_usage,
         ])
         .build(tauri::generate_context!())
         .expect("the application window could not be created");
