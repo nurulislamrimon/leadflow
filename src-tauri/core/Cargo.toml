@@ -1,0 +1,20 @@
+[package]
+name = "leadflow-core"
+description = "LeadFlow domain logic, persistence and AI runtime. Has no dependency on Tauri."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+csv = "1"
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror = "2"
+tokio.workspace = true
+tracing.workspace = true
+url = "2"
+uuid = { version = "1", features = ["v7"] }
+
+[dev-dependencies]
+tempfile = "3"
+sqlx = { workspace = true }
