@@ -1,0 +1,85 @@
+name: Build
+
+# Every push to main is tested and packaged. A version tag also publishes a release.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest, args: --bundles nsis }
+          - { name: macOS, os: macos-latest, args: --target universal-apple-darwin --bundles dmg }
+          - { name: Linux, os: ubuntu-24.04, args: "--bundles deb,appimage" }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Tag matches the app version
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf xvfb
+      - name: Rust
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          if [ "$RUNNER_OS" = macOS ]; then rustup target add x86_64-apple-darwin aarch64-apple-darwin; fi
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:rust
+      - run: npm run tauri build -- ${{ matrix.args }}
+      - name: Collect installers
+        run: |
+          mkdir installers
+          find src-tauri/target -path '*/release/bundle/*' -type f \
+            \( -name '*-setup.exe' -o -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' \) -exec cp {} installers/ \;
+          # GitHub replaces spaces in asset names, so do it here in one predictable way.
+          for f in installers/*\ *; do [ -e "$f" ] && mv "$f" "${f// /-}"; done
+          ls -l installers
+      - name: Install and open
+        run: .github/scripts/smoke-test.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installers-${{ matrix.name }}
+          path: installers/
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd installers
+          sha256sum * > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" * --verify-tag --prerelease \
+            --title "LeadFlow AI $GITHUB_REF_NAME" --notes-file ../.github/release-notes.md

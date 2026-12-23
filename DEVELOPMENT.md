@@ -12,6 +12,16 @@ npm run tauri build          # installers, in src-tauri/target/release/bundle
 Development builds use the same data folder as an installed app. To use another one, set `LEADFLOW_DATA_DIR`.
 Set `LEADFLOW_LOG=debug` for more detail in the log.
 
+## Releasing
+
+1. Set the same version in `package.json` and `src-tauri/Cargo.toml`, and update `CHANGELOG.md` and
+   `.github/release-notes.md`.
+2. Push to `main` and wait for the Build workflow to pass.
+3. Push a tag such as `v0.1.0`. The workflow builds, installs and opens the app on Windows, macOS and Linux, and publishes
+   the installers only if all three pass.
+
+Installers are not signed. Signing needs a Windows certificate and an Apple Developer account (phase 9).
+
 ## Adding things
 
 - **A field on a record:** migration, the struct, input and `save` in `core/src/crm/`, the type in `src/lib/api.ts`, then a
